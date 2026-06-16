@@ -131,41 +131,23 @@ export interface CustomStorage {
 }
 
 export function configureFromAmplify(
-  amplifyConfig: AmplifyAuthConfig | AmplifyConfig
+  amplifyConfig: AmplifyAuthConfig | AmplifyV5Config | AmplifyV6Config
 ) {
-  const { region, userPoolId, userPoolWebClientId } = isAmplifyConfig(
-    amplifyConfig
-  )
-    ? amplifyConfig.Auth
-    : amplifyConfig;
-  if (typeof region !== "string") {
-    throw new Error(
-      "Invalid Amplify configuration provided: invalid or missing region"
-    );
-  }
-  if (typeof userPoolId !== "string") {
-    throw new Error(
-      "Invalid Amplify configuration provided: invalid or missing userPoolId"
-    );
-  }
-  if (typeof userPoolWebClientId !== "string") {
-    throw new Error(
-      "Invalid Amplify configuration provided: invalid or missing userPoolWebClientId"
-    );
-  }
+  const { cognitoIdpEndpoint, userPoolId, clientId } =
+    resolveAmplifyConfig(amplifyConfig);
   configure({
-    cognitoIdpEndpoint: region,
+    cognitoIdpEndpoint,
     userPoolId,
-    clientId: userPoolWebClientId,
+    clientId,
   });
   return {
     with: (
       config: Omit<Config, "cognitoIdpEndpoint" | "userPoolId" | "clientId">
     ) => {
       return configure({
-        cognitoIdpEndpoint: region,
+        cognitoIdpEndpoint,
         userPoolId,
-        clientId: userPoolWebClientId,
+        clientId,
         ...config,
       });
     },
@@ -178,12 +160,81 @@ interface AmplifyAuthConfig {
   userPoolWebClientId?: unknown;
 }
 
-interface AmplifyConfig {
+interface AmplifyV5Config {
   Auth: AmplifyAuthConfig;
 }
 
-function isAmplifyConfig(c: unknown): c is AmplifyConfig {
-  return !!c && typeof c === "object" && "Auth" in c;
+interface AmplifyV6CognitoConfig {
+  userPoolId?: unknown;
+  userPoolClientId?: unknown;
+}
+
+interface AmplifyV6Config {
+  Auth: {
+    Cognito: AmplifyV6CognitoConfig;
+  };
+}
+
+function isAmplifyV6Config(c: unknown): c is AmplifyV6Config {
+  return (
+    !!c &&
+    typeof c === "object" &&
+    "Auth" in c &&
+    !!(c as AmplifyV5Config).Auth &&
+    typeof (c as AmplifyV5Config).Auth === "object" &&
+    "Cognito" in (c as AmplifyV5Config).Auth &&
+    !!(c as AmplifyV6Config).Auth.Cognito &&
+    typeof (c as AmplifyV6Config).Auth.Cognito === "object"
+  );
+}
+
+function isAmplifyV5Config(c: unknown): c is AmplifyV5Config {
+  return !!c && typeof c === "object" && "Auth" in c && !isAmplifyV6Config(c);
+}
+
+interface ResolvedAmplifyConfig {
+  cognitoIdpEndpoint: string;
+  userPoolId: string;
+  clientId: string;
+}
+
+function resolveAmplifyConfig(
+  amplifyConfig: AmplifyAuthConfig | AmplifyV5Config | AmplifyV6Config
+): ResolvedAmplifyConfig {
+  if (isAmplifyV6Config(amplifyConfig)) {
+    const { userPoolId, userPoolClientId } = amplifyConfig.Auth.Cognito;
+    assertAmplifyString(userPoolId, "userPoolId");
+    assertAmplifyString(userPoolClientId, "userPoolClientId");
+    return {
+      cognitoIdpEndpoint: userPoolId.split("_")[0],
+      userPoolId,
+      clientId: userPoolClientId,
+    };
+  }
+  const { region, userPoolId, userPoolWebClientId } = isAmplifyV5Config(
+    amplifyConfig
+  )
+    ? amplifyConfig.Auth
+    : amplifyConfig;
+  assertAmplifyString(region, "region");
+  assertAmplifyString(userPoolId, "userPoolId");
+  assertAmplifyString(userPoolWebClientId, "userPoolWebClientId");
+  return {
+    cognitoIdpEndpoint: region,
+    userPoolId,
+    clientId: userPoolWebClientId,
+  };
+}
+
+function assertAmplifyString(
+  value: unknown,
+  field: string
+): asserts value is string {
+  if (typeof value !== "string") {
+    throw new Error(
+      `Invalid Amplify configuration provided: invalid or missing ${field}`
+    );
+  }
 }
 
 class MemoryStorage {

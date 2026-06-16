@@ -204,6 +204,26 @@ Passwordless.configureFromAmplify(Amplify.configure()).with({
 });
 ```
 
+**With Amplify v6**, the config shape changed:
+
+```typescript
+import { Passwordless } from "amazon-cognito-passwordless-auth";
+import { Amplify } from "aws-amplify";
+
+Amplify.configure({
+  Auth: {
+    Cognito: {
+      userPoolId: "eu-west-1_xxx",
+      userPoolClientId: "abc123",
+      region: "eu-west-1",
+    },
+  },
+});
+
+// configureFromAmplify works with both v5 and v6:
+Passwordless.configureFromAmplify(Amplify.getConfig());
+```
+
 ## Usage in (plain) Web
 
 See [README.md](./client/README.md)
